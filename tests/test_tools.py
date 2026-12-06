@@ -1,0 +1,56 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from pulse import tools  # noqa: E402
+
+
+def schema(name):
+    return next(s["function"]["parameters"]["properties"] for s in tools.SCHEMAS if s["function"]["name"] == name)
+
+
+class ToolTests(unittest.TestCase):
+    def test_empty_filters_mean_no_filter(self):
+        everything = tools.list_tickets()
+        empty = tools.list_tickets(status="", owner="", overdue_only=False, moved_only=False, unowned_only=False)
+        self.assertEqual(everything, empty)
+
+    def test_bad_status_is_an_error_not_an_empty_list(self):
+        self.assertIn("error", tools.list_tickets(status="Finished"))
+
+    def test_status_is_case_insensitive(self):
+        self.assertEqual({t["id"] for t in tools.list_tickets(status="blocked")}, {"PUL-1", "PUL-4"})
+
+    def test_read_filter_is_loose_but_write_is_strict(self):
+        self.assertNotIn("enum", schema("list_tickets")["status"])
+        self.assertIn("enum", schema("update_ticket")["status"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class SearchTests(unittest.TestCase):
+    def ids(self, **kwargs):
+        return {t["id"] for t in tools.list_tickets(**kwargs)}
+
+    def test_date_range_of_unfinished_tickets(self):
+        self.assertEqual(self.ids(unfinished_only=True, due_from="2026-12-06", due_to="2026-12-12"),
+                         {"PUL-4", "PUL-8", "PUL-17", "PUL-18"})
+
+    def test_keyword_search(self):
+        self.assertEqual(self.ids(keyword="push"), {"PUL-4"})
+        self.assertEqual(self.ids(keyword="APPLE"), {"PUL-4"})
+
+    def test_bad_date_is_an_error(self):
+        self.assertIn("error", tools.list_tickets(due_from="next week"))
+
+    def test_unknown_argument_lists_valid_ones(self):
+        out = tools.call("list_tickets", {"ticket_id": "PUL-99"})
+        self.assertIn("Valid arguments", out["error"])
+        self.assertIn("keyword", out["error"])
+
+    def test_unknown_tool(self):
+        self.assertIn("unknown tool", tools.call("delete_everything", {})["error"])
