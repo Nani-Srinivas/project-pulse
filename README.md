@@ -42,3 +42,19 @@ question -> input guardrail -> model <-> tools (tickets, documents) -> citation 
 | 10 | Ran out of steps | No keyword search, and unhelpful tool errors | Added `keyword`, made errors list valid arguments | (fill in) |
 
 Takeaway: most failures came from the tool design and prompts, not the model. Python now does the date and filter logic.
+
+
+## Run the UI
+
+    pip install -r requirements.txt
+    streamlit run app.py
+
+**What is blocked right now?**
+
+![Blocked tickets with sources](docs/screenshot-blocked.png)
+
+**Which unfinished tickets are overdue?**
+
+![Overdue tickets with sources](docs/screenshot-overdue.png)
+
+Each answer shows the exact tool calls the agent made and the tickets it cited. Approving a change edits `data/tickets.json`; use "Reset sample data" in the sidebar to undo it.

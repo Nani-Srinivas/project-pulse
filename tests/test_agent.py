@@ -49,6 +49,13 @@ class AgentTests(unittest.TestCase):
             self.run_agent([reply(call=call), reply("Updated [PUL-9]")], approve=lambda n, a: True)
             write.assert_called_once()
 
+    def test_held_write_reply_needs_no_citation(self):
+        call = ("update_ticket", {"ticket_id": "PUL-9", "status": "Done"})
+        with mock.patch("pulse.llm.chat", side_effect=[reply(call=call), reply("Waiting for approval.")]) as chat:
+            result = Agent().ask("Mark PUL-9 as Done")
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(chat.call_count, 2)  # no extra citation retry
+
     def test_step_limit(self):
         result = self.run_agent([reply(call=("list_tickets", {}))] * config.MAX_STEPS)
         self.assertEqual(result["status"], "step_limit")

@@ -26,11 +26,13 @@ class Agent:
         self.approve = approve  # function that asks the user before any write
         self.messages = [{"role": "system", "content": SYSTEM.format(today=config.TODAY)}]
         self.evidence = set()  # ids retrieved during this session
+        self.held_write = False  # True when a write was held back for approval this turn
 
     def run_tool(self, name: str, raw_args: str) -> str:
         try:
             args = json.loads(raw_args or "{}")
             if name in tools.WRITE_TOOLS and not self.approve(name, args):
+                self.held_write = True
                 tracing.log("approval_denied", tool=name, args=args)
                 return json.dumps({"error": "the user did not approve this change"})
             result = guardrails.clean(tools.call(name, args))
@@ -45,10 +47,11 @@ class Agent:
         """Short-term memory: self.messages keeps the whole session."""
         if guardrails.is_injection(question):
             tracing.log("blocked", question=question)
-            return {"text": "Blocked: this looks like a prompt injection.", "status": "blocked", "tools": []}
+            return {"text": "Blocked: this looks like a prompt injection.", "status": "blocked", "tools": [], "calls": []}
+        self.held_write = False
         checkpoint = len(self.messages)
         self.messages.append({"role": "user", "content": guardrails.redact(question)})
-        used, corrected = [], False
+        used, calls_log, corrected = [], [], False
         try:
             for _ in range(config.MAX_STEPS):
                 reply = llm.chat(self.messages, tools.SCHEMAS)
@@ -63,11 +66,13 @@ class Agent:
                     for call in calls:
                         name = call["function"]["name"]
                         used.append(name)
+                        calls_log.append({"name": name, "args": call["function"].get("arguments")})
                         output = self.run_tool(name, call["function"].get("arguments"))
                         self.messages.append({"role": "tool", "tool_call_id": call["id"], "content": output})
                     continue
                 answer = entry["content"]
-                issue = citations.problems(answer, self.evidence)
+                # A reply about a held-back write has nothing to cite, so it skips the check.
+                issue = "" if self.held_write else citations.problems(answer, self.evidence)
                 if issue and not corrected:
                     corrected = True
                     tracing.log("citation_retry", issue=issue)
@@ -77,9 +82,9 @@ class Agent:
                     continue
                 if issue:
                     answer += f"\n\nWarning: {issue}."
-                return {"text": answer, "status": "unverified" if issue else "ok", "tools": used}
+                return {"text": answer, "status": "unverified" if issue else "ok", "tools": used, "calls": calls_log}
         except llm.LLMError:
             del self.messages[checkpoint:]  # keep the session usable after a failed call
             raise
         del self.messages[checkpoint:]
-        return {"text": "I stopped after too many steps.", "status": "step_limit", "tools": used}
+        return {"text": "I stopped after too many steps.", "status": "step_limit", "tools": used, "calls": calls_log}

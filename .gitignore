@@ -3,3 +3,6 @@ __pycache__/
 evals/results/
 traces/
 .venv/
+.venv/
+
+data/tickets.original.json

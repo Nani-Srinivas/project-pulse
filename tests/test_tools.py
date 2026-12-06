@@ -1,10 +1,14 @@
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pulse import tools  # noqa: E402
+from pulse import config, tools  # noqa: E402
+from pulse.connectors import local  # noqa: E402
 
 
 def schema(name):
@@ -26,6 +30,35 @@ class ToolTests(unittest.TestCase):
     def test_read_filter_is_loose_but_write_is_strict(self):
         self.assertNotIn("enum", schema("list_tickets")["status"])
         self.assertIn("enum", schema("update_ticket")["status"])
+
+
+class WriteAndResetTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        shutil.copy(config.DATA / "tickets.json", folder.name)  # work on a copy, never the real data
+        patcher = mock.patch.object(config, "DATA", Path(folder.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def status(self, ticket_id):
+        return next(t["status"] for t in local.load_tickets() if t["id"] == ticket_id)
+
+    def test_update_then_reset_restores_original(self):
+        self.assertEqual(self.status("PUL-9"), "To Do")
+        self.assertTrue(local.update_status("PUL-9", "Done"))
+        self.assertEqual(self.status("PUL-9"), "Done")
+        self.assertTrue(local.reset_tickets())
+        self.assertEqual(self.status("PUL-9"), "To Do")
+
+    def test_backup_keeps_the_first_original_after_two_updates(self):
+        local.update_status("PUL-9", "Done")
+        local.update_status("PUL-9", "Blocked")
+        local.reset_tickets()
+        self.assertEqual(self.status("PUL-9"), "To Do")
+
+    def test_reset_with_no_changes_does_nothing(self):
+        self.assertFalse(local.reset_tickets())
 
 
 if __name__ == "__main__":
