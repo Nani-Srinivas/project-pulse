@@ -38,7 +38,8 @@ class WebTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         for patcher in (mock.patch.object(config, "TRACES", Path(folder.name)),
-                        mock.patch.object(config, "TODAY", "2026-12-05")):
+                        mock.patch.object(config, "TODAY", "2026-12-05"),
+                        mock.patch("pulse.guardrails._model_check", return_value=False)):
             patcher.start()
             self.addCleanup(patcher.stop)
         server.SESSIONS.clear()

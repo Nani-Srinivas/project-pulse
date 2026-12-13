@@ -39,6 +39,9 @@ class AppTests(unittest.TestCase):
         patcher = mock.patch.object(config, "TRACES", Path(folder.name))
         patcher.start()
         self.addCleanup(patcher.stop)
+        classifier = mock.patch("pulse.guardrails._model_check", return_value=False)
+        classifier.start()
+        self.addCleanup(classifier.stop)
 
     def start(self):
         at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
