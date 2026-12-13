@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project Pulse</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="ask-open">
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true">P</span><span>Pulse</span></div>
+    <nav class="crumbs" aria-label="Breadcrumb">Projects <span aria-hidden="true">/</span> <b>Mobile app launch</b></nav>
+    <div class="spacer"></div>
+    <span class="model-chip" id="model-chip" title="The model that powers Ask Pulse"></span>
+    <button class="btn" id="reset-data" type="button" title="Undo any changes you approved">Reset sample data</button>
+    <button class="btn primary" id="toggle-ask" type="button" aria-controls="ask">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z"/></svg>
+      Ask Pulse
+    </button>
+  </header>
+
+  <div class="shell">
+    <aside class="sidenav" aria-label="Project">
+      <div class="project">
+        <span class="project-icon" aria-hidden="true">ML</span>
+        <div>
+          <div class="project-name">Mobile app launch</div>
+          <div class="project-sub">Sample project · PUL</div>
+        </div>
+      </div>
+      <nav id="nav" class="nav">
+        <button type="button" data-action="view" data-view="summary">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13V7h3v6zm4.5 0V3h3v10zM11 13V9h3v4z"/></svg>Summary</button>
+        <button type="button" data-action="view" data-view="board">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h3.5v12H2zm4.25 0h3.5v8h-3.5zm4.25 0H14v5h-3.5z"/></svg>Board</button>
+        <button type="button" data-action="view" data-view="list">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v2H2zm0 4h12v2H2zm0 4h12v2H2z"/></svg>List</button>
+        <button type="button" data-action="view" data-view="docs">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5h6.5L13 5v9.5H3zM9 2v3.5h3.5"/></svg>Documents</button>
+      </nav>
+      <p class="sample-note">All data in this project is fictional.</p>
+    </aside>
+
+    <main class="main" id="view" tabindex="-1"></main>
+
+    <aside class="ask" id="ask" aria-label="Ask Pulse">
+      <div class="ask-head">
+        <div>
+          <div class="ask-title">
+            <svg class="icon accent" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z"/></svg>
+            Ask Pulse
+          </div>
+          <div class="ask-sub">Answers come from tickets and documents, with sources.</div>
+        </div>
+        <div class="ask-tools">
+          <button class="icon-btn" type="button" id="new-chat" title="New conversation" aria-label="New conversation">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
+          </button>
+          <button class="icon-btn" type="button" id="close-ask" title="Close" aria-label="Close panel">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="question" rows="1" maxlength="1000" placeholder="Ask about tickets, dates or decisions" aria-label="Your question"></textarea>
+        <button class="send" type="submit" id="send" aria-label="Send">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l12-6-4 12-2.5-4.5z"/></svg>
+        </button>
+      </form>
+    </aside>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
