@@ -6,7 +6,7 @@ All sample data is fictional.
 ## How it works
 question -> input guardrail -> model <-> tools (tickets, documents) -> citation check -> answer
 
-- Tool results are sanitised before the model sees them.
+- Pattern checks and a model classifier screen user prompts and tool results before they reach the agent.
 - Writes need user approval.
 - Every step is logged to traces/trace.jsonl.
 
@@ -19,7 +19,7 @@ question -> input guardrail -> model <-> tools (tickets, documents) -> citation 
     python evals/run.py               (all 24 cases)
 
 ## Limitations
-- Guardrails are pattern-based and easy to get around.
+- Prompt-injection screening combines patterns and a model classifier, but is not a security guarantee; it adds a model call for ordinary prompts and tool results.
 - The citation check confirms an id was retrieved, not that it supports the claim.
 - The Jira connector is read-only. Documents are always read from local files.
 - Memory lasts for one session only.

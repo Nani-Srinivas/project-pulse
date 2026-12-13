@@ -28,6 +28,9 @@ class AgentTests(unittest.TestCase):
         patcher = mock.patch.object(config, "TRACES", Path(folder.name))
         patcher.start()
         self.addCleanup(patcher.stop)
+        classifier = mock.patch("pulse.guardrails._model_check", return_value=False)
+        classifier.start()
+        self.addCleanup(classifier.stop)
 
     def run_agent(self, replies, question="What is blocked?", **kwargs):
         with mock.patch("pulse.llm.chat", side_effect=replies):
