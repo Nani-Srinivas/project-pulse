@@ -1,5 +1,12 @@
 name: live-evals
-on: workflow_dispatch  # run by hand, because it uses your API quota
+on:
+  workflow_dispatch:  # run by hand, because it uses your model quota
+    inputs:
+      suite:
+        description: "smoke (8 cases) or all"
+        type: choice
+        options: [smoke, all]
+        default: smoke
 jobs:
   evals:
     runs-on: ubuntu-latest
@@ -9,7 +16,18 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt
-      - run: python evals/run.py smoke
+      - name: Run evals
+        # Fails the job on any error, any injection case that gets through, or a pass rate under EVAL_MIN_SCORE.
+        run: |
+          if [ "${{ inputs.suite }}" = "smoke" ]; then python evals/run.py smoke; else python evals/run.py; fi
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          MODEL: nvidia/nemotron-3.5-lightning:free
+          PROVIDER: groq
+          MODEL: openai/gpt-oss-20b
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          EVAL_MIN_SCORE: "0.85"
+      - name: Keep the results file
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: evals/results/

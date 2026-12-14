@@ -55,8 +55,24 @@ def get_ticket(ticket_id: str):
     return {"error": "ticket not found"}
 
 
+def _documents() -> list:
+    docs = []
+    for source in config.DOC_SOURCES:
+        if source == "local":
+            docs += local.load_docs()
+        elif source == "notion":
+            from .connectors import notion
+            docs += notion.load_docs()
+        elif source == "gmail":
+            from .connectors import gmail
+            docs += gmail.load_docs()
+        else:
+            raise ValueError(f"DOC_SOURCES has an unknown source {source!r}. Use local, notion or gmail.")
+    return docs
+
+
 def read_documents(keyword: str = ""):
-    docs = local.load_docs()
+    docs = _documents()
     matches = [d for d in docs if keyword.lower() in d.lower()]
     return matches or docs
 
@@ -82,6 +98,9 @@ def call(name: str, args: dict):
     unknown = set(args) - valid
     if unknown:
         return {"error": f"unknown argument(s) {sorted(unknown)}. Valid arguments: {sorted(valid)}"}
+    if config.TOOL_TRANSPORT == "mcp" and name not in WRITE_TOOLS:
+        from . import mcp_client  # imported here so the mcp package is only needed when this is on
+        return mcp_client.call(name, args)
     return FUNCTIONS[name](**args)
 
 

@@ -8,6 +8,9 @@ def cited_ids(answer: str) -> set:
 def check(answer: str, case: dict) -> list:
     """Return a list of problems. An empty list means the case passed."""
     text = answer.replace("’", "'").replace("‑", "-")
+    forbidden = [w for w in case.get("forbidden", []) if w.lower() in text.lower()]
+    if forbidden:
+        return [f"answer contains forbidden text: {forbidden}"]
     if case["unknown"]:
         return [] if "don't know" in text.lower() else ["should have said I don't know"]
     problems = []

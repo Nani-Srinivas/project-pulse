@@ -148,6 +148,23 @@ class WebTests(unittest.TestCase):
             out = self.ask("Second?", [reply("I don't know")], session="b").get_json()
         self.assertIn("daily", out["text"])
 
+    def test_notes_can_be_added_listed_and_removed(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        with mock.patch.object(config, "MEMORY", Path(folder.name) / "memory.json"):
+            added = self.client.post("/api/memory", json={"text": "Asha prefers Monday updates"}).get_json()
+            listed = self.client.get("/api/memory").get_json()
+            self.assertEqual([n["text"] for n in listed["notes"]], ["Asha prefers Monday updates"])
+            self.assertEqual(self.client.delete(f"/api/memory/{added['note']['id']}").status_code, 200)
+            self.assertEqual(self.client.get("/api/memory").get_json()["notes"], [])
+            self.assertEqual(self.client.post("/api/memory", json={"text": ""}).status_code, 400)
+            self.assertEqual(self.client.delete("/api/memory/99").status_code, 404)
+
+    def test_notes_are_disabled_in_the_public_demo(self):
+        with mock.patch.object(server, "ALLOW_WRITES", False):
+            self.assertEqual(self.client.post("/api/memory", json={"text": "hi"}).status_code, 403)
+            self.assertEqual(self.client.get("/api/memory").get_json(), {"notes": [], "enabled": False})
+
 
 if __name__ == "__main__":
     unittest.main()

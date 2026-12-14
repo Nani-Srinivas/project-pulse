@@ -6,3 +6,4 @@ traces/
 .venv/
 
 data/tickets.original.json
+memory.json

@@ -23,7 +23,7 @@ def _retry_after(response) -> float:
         return 10.0
 
 
-def chat(messages: list, tools: list, retries: int = 3) -> dict:
+def chat(messages: list, tools: list, retries: int = 3, model: str = None) -> dict:
     """Send the conversation to the model and return its next message."""
     provider = config.PROVIDER
     if provider not in PROVIDERS:
@@ -34,7 +34,9 @@ def chat(messages: list, tools: list, retries: int = 3) -> dict:
         if not key:
             raise LLMError(f"{KEY_NAMES[provider]} is missing. Add it to the .env file.")
         headers["Authorization"] = f"Bearer {key}"
-    payload = {"model": config.MODEL, "temperature": 0, "messages": messages, "tools": tools}
+    payload = {"model": model or config.MODEL, "temperature": 0, "messages": messages}
+    if tools:  # some providers reject an empty tool list
+        payload["tools"] = tools
     timeout = 600 if provider == "ollama" else 90  # local models can be slow
     error = "unknown error"
     for attempt in range(retries + 1):

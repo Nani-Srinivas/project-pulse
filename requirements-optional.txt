@@ -1,0 +1,3 @@
+# Optional features. Core app needs only requirements.txt.
+mcp<2        # TOOL_TRANSPORT=mcp, mcp_server.py
+langsmith    # LANGSMITH_API_KEY tracing

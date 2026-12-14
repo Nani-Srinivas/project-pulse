@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
 
-from pulse import citations, config, tools, tracing  # noqa: E402
+from pulse import citations, config, memory, tools, tracing  # noqa: E402
 from pulse.agent import Agent  # noqa: E402
 from pulse.connectors import local  # noqa: E402
 from pulse.llm import LLMError  # noqa: E402
@@ -43,7 +43,8 @@ class Session:
         self.pending = []
         self.asked = 0
         self.lock = threading.Lock()
-        self.agent = Agent(approve=lambda name, args: self.wanted.append({"name": name, "args": args}) or False)
+        self.agent = Agent(approve=lambda name, args: self.wanted.append({"name": name, "args": args}) or False,
+                           use_memory=ALLOW_WRITES)
 
 
 def current_session() -> Session:
@@ -171,7 +172,8 @@ def ask():
             set_last_assistant_message(session, f"I asked the user to approve {pending['label']}. Waiting for their answer.")
     cited = sorted(citations.cited(text)) if status in ("ok", "unverified") else []
     calls = [{"name": c["name"], "args": c["args"]} for c in result.get("calls", [])]
-    return jsonify({"text": text, "status": status, "calls": calls, "cited": cited, "pending": pending})
+    return jsonify({"text": text, "status": status, "calls": calls, "cited": cited, "pending": pending,
+                    "quotes": result.get("quotes", [])})
 
 
 @app.post("/api/decision")
@@ -195,6 +197,33 @@ def decision():
         return reply(f"The change failed: {result['error']}", "error")
     set_last_assistant_message(session, f"The user approved {text_label}. It was applied.")
     return reply(f"Done: {ticket_id} is now {wanted['args'].get('status')}.", "done", ticket_id=ticket_id)
+
+
+@app.get("/api/memory")
+def memory_list():
+    return jsonify(notes=memory.load() if ALLOW_WRITES else [], enabled=ALLOW_WRITES)
+
+
+@app.post("/api/memory")
+def memory_add():
+    if not ALLOW_WRITES:
+        return jsonify(error="Notes are disabled in this demo."), 403
+    try:
+        note = memory.add(str((request.get_json(silent=True) or {}).get("text", "")))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    current_session().agent.refresh_memory()
+    return jsonify(note=note)
+
+
+@app.delete("/api/memory/<int:note_id>")
+def memory_remove(note_id):
+    if not ALLOW_WRITES:
+        return jsonify(error="Notes are disabled in this demo."), 403
+    if not memory.remove(note_id):
+        return jsonify(error="No such note."), 404
+    current_session().agent.refresh_memory()
+    return jsonify(ok=True)
 
 
 @app.post("/api/reset-chat")
