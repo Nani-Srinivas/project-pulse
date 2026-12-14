@@ -28,9 +28,10 @@ def deny(name: str, args: dict) -> bool:
 
 
 class Agent:
-    def __init__(self, approve=deny, use_memory=True):
+    def __init__(self, approve=deny, use_memory=True, memory_file=None):
         self.approve = approve  # function that asks the user before any write
         self.use_memory = use_memory  # long-term notes the user saved; off in the public demo
+        self.memory_file = memory_file
         self.messages = [{"role": "system", "content": self.system_prompt()}]
         self.evidence = set()  # ids retrieved during this session
         self.sources = {}  # id -> text of the items retrieved, used to check quotes
@@ -38,7 +39,7 @@ class Agent:
 
     def system_prompt(self) -> str:
         text = SYSTEM.format(today=config.TODAY) + (QUOTE_RULE if config.REQUIRE_QUOTES else "")
-        return text + (memory.as_prompt() if self.use_memory else "")
+        return text + (memory.as_prompt(self.memory_file) if self.use_memory else "")
 
     def refresh_memory(self) -> None:
         """Pick up notes added or removed during this session."""

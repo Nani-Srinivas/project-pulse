@@ -4,8 +4,10 @@ Run:   python server.py        then open http://127.0.0.1:5000
 The page itself lives in web/. This file is a thin API around the same agent the tests and evals use.
 """
 import json
+import hashlib
 import os
 import re
+import secrets
 import sys
 import threading
 from collections import OrderedDict
@@ -15,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
+from flask import Flask, jsonify, request, send_from_directory, session as browser_session  # noqa: E402
 
 from pulse import citations, config, memory, tools, tracing  # noqa: E402
 from pulse.agent import Agent  # noqa: E402
@@ -30,6 +32,8 @@ DAILY_LIMIT = int(os.environ.get("DAILY_LIMIT", 30 if PUBLIC else 0))  # all vis
 MAX_SESSIONS = 200
 
 app = Flask(__name__, static_folder=str(ROOT / "web"), static_url_path="/static")
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 DAILY = {"date": "", "count": 0}
 SESSIONS: "OrderedDict[str, Session]" = OrderedDict()
 
@@ -38,19 +42,45 @@ SESSIONS: "OrderedDict[str, Session]" = OrderedDict()
 class Session:
     """One browser tab: its own agent (short-term memory) and any write waiting for approval."""
 
-    def __init__(self):
+    def __init__(self, memory_file=None):
         self.wanted = []  # the agent's approval callback records held-back writes here
         self.pending = []
         self.asked = 0
         self.lock = threading.Lock()
         self.agent = Agent(approve=lambda name, args: self.wanted.append({"name": name, "args": args}) or False,
-                           use_memory=ALLOW_WRITES)
+                           use_memory=ALLOW_WRITES, memory_file=memory_file)
+
+
+def browser_id() -> str:
+    identity = browser_session.get("browser_id")
+    if not identity:
+        identity = secrets.token_urlsafe(32)
+        browser_session["browser_id"] = identity
+        browser_session.permanent = True
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+def session_key() -> str:
+    sid = (request.headers.get("X-Session") or "default")[:64]
+    return f"{browser_id()}:{sid}"
+
+
+def memory_file() -> Path:
+    return config.MEMORY.parent / "memory" / f"{browser_id()}.json"
+
+
+def refresh_browser_memory() -> None:
+    prefix = f"{browser_id()}:"
+    for key, session in list(SESSIONS.items()):
+        if key.startswith(prefix):
+            with session.lock:
+                session.agent.refresh_memory()
 
 
 def current_session() -> Session:
-    sid = (request.headers.get("X-Session") or "default")[:64]
+    sid = session_key()
     if sid not in SESSIONS:
-        SESSIONS[sid] = Session()
+        SESSIONS[sid] = Session(memory_file())
         while len(SESSIONS) > MAX_SESSIONS:
             SESSIONS.popitem(last=False)
     SESSIONS.move_to_end(sid)
@@ -180,11 +210,12 @@ def ask():
 def decision():
     session = current_session()
     approved = bool((request.get_json(silent=True) or {}).get("approve"))
-    if not session.pending:
-        return jsonify(error="Nothing is waiting for approval."), 400
-    if approved and not ALLOW_WRITES:
-        return jsonify(error="Changes are disabled in this demo."), 403
-    wanted = session.pending.pop(0)
+    with session.lock:
+        if not session.pending:
+            return jsonify(error="Nothing is waiting for approval."), 400
+        if approved and not ALLOW_WRITES:
+            return jsonify(error="Changes are disabled in this demo."), 403
+        wanted = session.pending.pop(0)
     text_label = label(wanted["name"], wanted["args"])
     ticket_id = wanted["args"].get("ticket_id")
     if not approved:
@@ -201,7 +232,7 @@ def decision():
 
 @app.get("/api/memory")
 def memory_list():
-    return jsonify(notes=memory.load() if ALLOW_WRITES else [], enabled=ALLOW_WRITES)
+    return jsonify(notes=memory.load(memory_file()) if ALLOW_WRITES else [], enabled=ALLOW_WRITES)
 
 
 @app.post("/api/memory")
@@ -209,10 +240,11 @@ def memory_add():
     if not ALLOW_WRITES:
         return jsonify(error="Notes are disabled in this demo."), 403
     try:
-        note = memory.add(str((request.get_json(silent=True) or {}).get("text", "")))
+        note = memory.add(str((request.get_json(silent=True) or {}).get("text", "")), memory_file())
     except ValueError as e:
         return jsonify(error=str(e)), 400
-    current_session().agent.refresh_memory()
+    current_session()
+    refresh_browser_memory()
     return jsonify(note=note)
 
 
@@ -220,15 +252,16 @@ def memory_add():
 def memory_remove(note_id):
     if not ALLOW_WRITES:
         return jsonify(error="Notes are disabled in this demo."), 403
-    if not memory.remove(note_id):
+    if not memory.remove(note_id, memory_file()):
         return jsonify(error="No such note."), 404
-    current_session().agent.refresh_memory()
+    current_session()
+    refresh_browser_memory()
     return jsonify(ok=True)
 
 
 @app.post("/api/reset-chat")
 def reset_chat():
-    SESSIONS.pop((request.headers.get("X-Session") or "default")[:64], None)
+    SESSIONS.pop(session_key(), None)
     return jsonify(ok=True)
 
 

@@ -165,6 +165,50 @@ class WebTests(unittest.TestCase):
             self.assertEqual(self.client.post("/api/memory", json={"text": "hi"}).status_code, 403)
             self.assertEqual(self.client.get("/api/memory").get_json(), {"notes": [], "enabled": False})
 
+    def test_notes_are_isolated_between_browser_cookies(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        client_a = server.app.test_client()
+        client_b = server.app.test_client()
+        with mock.patch.object(config, "MEMORY", Path(folder.name) / "memory.json"):
+            added = client_a.post("/api/memory", json={"text": "Asha prefers Monday updates"},
+                                  headers={"X-Session": "same"}).get_json()
+            listed_a = client_a.get("/api/memory").get_json()
+            listed_b = client_b.get("/api/memory").get_json()
+        self.assertEqual(added["note"]["text"], "Asha prefers Monday updates")
+        self.assertEqual(len(listed_a["notes"]), 1)
+        self.assertEqual(listed_b["notes"], [])
+
+    def test_chat_session_header_is_scoped_to_signed_browser_cookie(self):
+        client_a = server.app.test_client()
+        client_b = server.app.test_client()
+        with mock.patch("pulse.llm.chat", return_value=reply("I don't know")) as chat:
+            response_a = client_a.post("/api/ask", json={"question": "Question A"},
+                                       headers={"X-Session": "same"}).get_json()
+            response_b = client_b.post("/api/ask", json={"question": "Question B"},
+                                       headers={"X-Session": "same"}).get_json()
+        self.assertEqual(response_a["status"], "ok")
+        self.assertEqual(response_b["status"], "ok")
+        self.assertEqual(chat.call_count, 2)
+        sessions = [s for key, s in server.SESSIONS.items() if key.endswith(":same")]
+        self.assertEqual(len(sessions), 2)
+        self.assertIn("Question A", json.dumps(sessions[0].agent.messages))
+        self.assertNotIn("Question B", json.dumps(sessions[0].agent.messages))
+
+    def test_memory_changes_refresh_all_chats_in_that_browser(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        with mock.patch.object(config, "MEMORY", Path(folder.name) / "memory.json"), \
+                mock.patch("pulse.llm.chat", return_value=reply("I don't know")):
+            self.post("/api/ask", {"question": "First?"}, session="first")
+            self.post("/api/ask", {"question": "Second?"}, session="second")
+            note = self.client.post("/api/memory", json={"text": "Asha prefers Monday updates"}).get_json()["note"]
+            matching = [s for key, s in server.SESSIONS.items() if key.endswith((":first", ":second"))]
+            self.assertEqual(len(matching), 2)
+            self.assertTrue(all("Asha prefers Monday updates" in s.agent.messages[0]["content"] for s in matching))
+            self.client.delete(f"/api/memory/{note['id']}")
+            self.assertTrue(all("Asha prefers Monday updates" not in s.agent.messages[0]["content"] for s in matching))
+
 
 if __name__ == "__main__":
     unittest.main()

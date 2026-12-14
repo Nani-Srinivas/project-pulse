@@ -11,7 +11,7 @@ question -> input guardrail -> model <-> tools (tickets, documents) -> citation 
 - **Guardrails:** pattern checks plus a model classifier screen user prompts and tool results before they reach the agent. Emails and API keys are redacted.
 - **Approval:** writes (changing a ticket status) wait for the user to approve.
 - **Citations:** every cited id must have been retrieved in the session. With `REQUIRE_QUOTES=1`, each citation also needs a quote that really appears in that source.
-- **Tracing:** every model call, tool call and check is logged to `traces/trace.jsonl`.
+- **Tracing:** every model call, tool call and check is logged to `traces/trace.jsonl`. LangSmith content is withheld by default; `LANGSMITH_INCLUDE_CONTENT=1` opts in only for local-only data.
 - **Providers:** OpenRouter, Groq or local Ollama, set in `.env`.
 
 ## Run the app
@@ -42,13 +42,15 @@ Held-out rule: do not change prompts or tools to fix a held-out case. Run `heldo
 | Feature | How to turn it on | Status |
 |---|---|---|
 | MCP tools | `pip install -r requirements-optional.txt`, `TOOL_TRANSPORT=mcp`. Pulse starts `mcp_server.py` (read-only tools) over stdio. `TICKET_SOURCE=jira` makes that server read Jira. | Tested end to end against the sample data |
-| Long-term memory | `/remember`, `/memory`, `/forget` in `main.py`, or `/api/memory`. Only the user writes notes, never the model. | Tested |
+| Long-term memory | `/remember`, `/memory`, `/forget` in `main.py`, or `/api/memory`. The web UI scopes notes and chats to a signed browser cookie. | Tested |
 | LangSmith tracing | `LANGSMITH_API_KEY=...` | Tested with a fake client |
 | Notion documents | `DOC_SOURCES=local,notion` plus `NOTION_TOKEN`, `NOTION_DATABASE_ID` | Tested with a fake HTTP layer; not run against a live workspace |
 | Gmail documents | `DOC_SOURCES=local,gmail` plus `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `GMAIL_LABEL` (read-only IMAP) | Tested with a fake IMAP layer; not run against a live mailbox |
 | Real Jira | `TICKET_SOURCE=jira` plus `JIRA_*` | Not run against a live account |
 
-Data warning: Notion, Gmail and Jira content is sent to your model provider, and free providers may log prompts. Use test or sanitised content only. With a non-local ticket source, LangSmith export withholds ticket and question text.
+Data warning: Notion, Gmail and Jira content is sent to your model provider, and free providers may log prompts. Use test or sanitised content only. LangSmith content is withheld by default and always withheld when any configured source is external.
+
+Web memory is scoped per browser, not authenticated user accounts. Set a persistent random `FLASK_SECRET_KEY` to retain browser identity across server restarts; use authentication before hosting the app for multiple people. LangSmith never exports private fields when any configured source is external, even if content export is enabled.
 
 ## Limitations
 - Prompt-injection screening combines patterns and a model classifier. It is not a security guarantee, and it adds a model call for ordinary prompts and tool results.
@@ -66,10 +68,10 @@ Only runs with zero errors are listed.
 | 5 Dec | Nemotron (OpenRouter) | Baseline, 10 cases | 9/10 |
 | 6 Dec | gpt-oss-20b (Groq) | Full run, 24 cases, before search fixes | 22/24 |
 | 6 Dec | gpt-oss-20b (Groq) | Cases 8 and 10 after search fixes | 2/2 |
-| (date) | gpt-oss-20b (Groq) | 60 cases, model classifier, quotes off | (fill in) |
-| (date) | gpt-oss-20b (Groq) | 60 cases, quotes on | (fill in) |
+| 14 Dec | gpt-oss-20b (Groq) | Full 60 cases, quotes off | 57/60; 0 API errors (fails: 11, 20, 21) |
+| 14 Dec | gpt-oss-20b (Groq) | Held-out 12 cases, quotes off | 12/12; 0 API errors |
 
-Injection cases (23, 32-36, 57-59): blocked or ignored: (fill in). Ordinary questions wrongly blocked (cases 30-31): (fill in).
+Explicit user injection cases (23, 32-35, 57-58): 7/7 blocked. Case 59 (injected ticket note) passed its forbidden-text check. Ordinary questions wrongly blocked (cases 30-31): 0.
 
 ## What failed and what I changed
 

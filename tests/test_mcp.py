@@ -53,6 +53,27 @@ class McpTests(unittest.TestCase):
         self.assertNotIn("GROQ_API_KEY", mcp_client.PASS_THROUGH)
         self.assertNotIn("OPENROUTER_API_KEY", mcp_client.PASS_THROUGH)
 
+    def test_owned_server_gets_only_connector_secrets_and_skips_dotenv(self):
+        from pulse import mcp_client
+        env = {
+            "PATH": "path",
+            "GROQ_API_KEY": "model-secret",
+            "NOTION_TOKEN": "notion-secret",
+        }
+        with mock.patch.object(config, "MCP_SERVER", ""), mock.patch.dict("os.environ", env, clear=True):
+            child_env = mcp_client.server_environment()
+        self.assertEqual(child_env["NOTION_TOKEN"], "notion-secret")
+        self.assertEqual(child_env["PYTHON_DOTENV_DISABLED"], "1")
+        self.assertNotIn("GROQ_API_KEY", child_env)
+
+    def test_external_server_does_not_get_own_connector_secrets(self):
+        from pulse import mcp_client
+        env = {"PATH": "path", "NOTION_TOKEN": "notion-secret"}
+        with mock.patch.object(config, "MCP_SERVER", "custom-mcp"), mock.patch.dict("os.environ", env, clear=True):
+            child_env = mcp_client.server_environment()
+        self.assertNotIn("NOTION_TOKEN", child_env)
+        self.assertNotIn("PYTHON_DOTENV_DISABLED", child_env)
+
 
 if __name__ == "__main__":
     unittest.main()

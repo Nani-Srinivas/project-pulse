@@ -24,6 +24,7 @@ TOOL_TRANSPORT = os.environ.get("TOOL_TRANSPORT", "local")  # "local" or "mcp" (
 MCP_SERVER = os.environ.get("MCP_SERVER", "")  # command for an MCP server; empty uses mcp_server.py in this repo
 LANGSMITH_API_KEY = os.environ.get("LANGSMITH_API_KEY", "")  # optional: also send traces to LangSmith
 LANGSMITH_PROJECT = os.environ.get("LANGSMITH_PROJECT", "project-pulse")
+LANGSMITH_INCLUDE_CONTENT = os.environ.get("LANGSMITH_INCLUDE_CONTENT", "0") == "1"
 MAX_STEPS = 6
 # When on, every cited id must come with a quote that really appears in that source.
 REQUIRE_QUOTES = os.environ.get("REQUIRE_QUOTES", "0") == "1"

@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from . import config
 
 RUN_TYPES = {"model": "llm", "tool": "tool", "injection_check": "llm"}
-PRIVATE = ("question", "result", "args")  # fields that can hold ticket or user text
+PRIVATE = ("question", "result", "args", "issue")
 _client_cache = None
 
 
@@ -28,7 +28,8 @@ def export(event: str, details: dict) -> None:
     """Optional copy of each trace event to LangSmith. Never lets a tracing problem break the app."""
     if not config.LANGSMITH_API_KEY:
         return
-    if config.SOURCE != "local":  # real company data: send only the event's shape, not its contents
+    external_sources = config.SOURCE != "local" or any(source != "local" for source in config.DOC_SOURCES)
+    if external_sources or not config.LANGSMITH_INCLUDE_CONTENT:
         details = {k: ("<withheld>" if k in PRIVATE else v) for k, v in details.items()}
     try:
         now = datetime.now(timezone.utc)

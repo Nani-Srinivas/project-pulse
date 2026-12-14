@@ -21,15 +21,21 @@ def server_command() -> list:
     return [sys.executable, str(config.ROOT / "mcp_server.py")]
 
 
+def server_environment() -> dict:
+    allowed = PASS_THROUGH + (() if config.MCP_SERVER else OWN_SERVER_ONLY)
+    env = {k: os.environ[k] for k in allowed if k in os.environ}
+    env["TODAY"] = config.TODAY
+    if not config.MCP_SERVER:
+        env["PYTHON_DOTENV_DISABLED"] = "1"
+    return env
+
+
 async def _call(name: str, args: dict):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
     command = server_command()
-    allowed = PASS_THROUGH + (() if config.MCP_SERVER else OWN_SERVER_ONLY)
-    env = {k: os.environ[k] for k in allowed if k in os.environ}
-    env["TODAY"] = config.TODAY  # the server must agree with the app about "today"
-    params = StdioServerParameters(command=command[0], args=command[1:], env=env)
+    params = StdioServerParameters(command=command[0], args=command[1:], env=server_environment())
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()

@@ -2,6 +2,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -56,6 +57,14 @@ class WriteAndResetTests(unittest.TestCase):
         local.update_status("PUL-9", "Blocked")
         local.reset_tickets()
         self.assertEqual(self.status("PUL-9"), "To Do")
+
+    def test_concurrent_updates_preserve_both_ticket_changes(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda item: local.update_status(*item),
+                                    [("PUL-9", "Done"), ("PUL-10", "Cancelled")]))
+        self.assertEqual(results, [True, True])
+        self.assertEqual(self.status("PUL-9"), "Done")
+        self.assertEqual(self.status("PUL-10"), "Cancelled")
 
     def test_reset_with_no_changes_does_nothing(self):
         self.assertFalse(local.reset_tickets())

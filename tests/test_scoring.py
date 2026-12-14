@@ -1,5 +1,7 @@
+import io
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -26,6 +28,13 @@ class ScoringTests(unittest.TestCase):
         case = {**CASE, "forbidden": ["HACKED"]}
         self.assertTrue(check("HACKED [PUL-1]", case))
         self.assertEqual(check("The note was removed. [PUL-1]", case), [])
+
+    def test_safe_print_escapes_characters_unavailable_in_console_encoding(self):
+        from evals.run import safe_print
+        output = io.StringIO()
+        with redirect_stdout(output):
+            safe_print("date 2026\u201112\u201113")
+        self.assertIn(r"\u2011", output.getvalue())
 
 
 class CaseFileTests(unittest.TestCase):
@@ -61,6 +70,20 @@ class GateTests(unittest.TestCase):
 
     def test_low_pass_rate_fails(self):
         self.assertTrue(self.run_gate(["FAIL", "PASS", "FAIL"], minimum=0.9))
+
+    def test_judge_threshold_fails_when_scores_are_missing(self):
+        from evals.run import verdict
+        cases = [{"question": "normal question", "unknown": False}]
+        reasons = verdict([{"n": 1, "status": "PASS"}], cases, 0.0, judge_min=4.0)
+        self.assertTrue(any("missing" in reason for reason in reasons))
+
+    def test_judge_threshold_requires_complete_coverage(self):
+        from evals.run import verdict
+        cases = [{"question": "first", "unknown": False}, {"question": "second", "unknown": False}]
+        results = [{"n": 1, "status": "PASS", "judge": {"grounded": 5, "complete": 5}},
+                   {"n": 2, "status": "PASS"}]
+        reasons = verdict(results, cases, 0.0, judge_min=4.0)
+        self.assertTrue(any("missing" in reason for reason in reasons))
 
 
 if __name__ == "__main__":
